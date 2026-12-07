@@ -521,13 +521,16 @@ html,body{overflow-x:clip}
     Array.prototype.forEach.call(form.querySelectorAll('input[type=file]'), function (f) { for (var k = 0; k < f.files.length; k++) files.push(f.files[k]); fd.delete(f.name); });
     fd.delete('_next'); fd.delete('_honey');
     if (files.length) fd.set('Photos', files.length + ' attached');
-    Promise.all(files.map(shrink)).then(function (small) {
-      small.forEach(function (f, k) { fd.append('attachment' + (k ? k + 1 : ''), f, f.name); });
-      var ctl = window.AbortController ? new AbortController() : null, timer = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
-      return fetch(form.action.replace('formsubmit.co/', 'formsubmit.co/ajax/'), { method: 'POST', body: fd, headers: { Accept: 'application/json' }, signal: ctl ? ctl.signal : undefined })
-        .then(function (r) { clearTimeout(timer); return r.ok ? r.json() : Promise.reject(r.status); })
-        .then(function (j) { if (!(j && (j.success === true || j.success === 'true'))) return Promise.reject(j); });
-    }).then(function () {
+    // Same email system as the old site: Emergent backend -> Resend -> owner's inbox.
+    var g = function (k) { return (fd.get(k) || '').toString().trim(); };
+    var msg = g('Message');
+    if (files.length) msg += (msg ? '\n\n' : '') + '[Customer chose ' + files.length + ' photo' + (files.length > 1 ? 's' : '') + ' on the website. Ask them to send on WhatsApp/text.]';
+    var payload = { name: g('Name').length >= 2 ? g('Name') : 'Website visitor', email: 'no-email@crystalclearservice.ca', phone: g('Phone').slice(0, 20), address: g('Address'), service: g('Service') || null, message: msg || null };
+    var ctl = window.AbortController ? new AbortController() : null, timer = setTimeout(function () { if (ctl) ctl.abort(); }, 25000);
+    fetch('https://web-launch-40.emergent.host/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(timer); return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (j) { if (!(j && j.id)) return Promise.reject(j); })
+    .then(function () {
       form.reset(); $('q-files').textContent = ''; hide(quote);
       var n = $('sent'); n.hidden = false; setTimeout(function () { n.hidden = true; }, 7000);
     }).catch(function () {
